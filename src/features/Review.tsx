@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Repo } from '../db/repo';
 import { buildSeries, compareApproach, PERIODS, type Period } from '../domain/analytics';
 import { toLocalDate } from '../domain/date';
+import { medSeries } from '../domain/medSummary';
+import { MedChart } from '../ui/MedChart';
 import { buildGroups, hasNamedGroups } from '../domain/groups';
 import { rankFactors, STRENGTH_LABEL, type Candidate, type RatedFactorDef, type SignalDef } from '../domain/correlation';
 import { summarizeSign, signStory } from '../domain/signSummary';
 import { SIGN_GROUP } from '../domain/signs';
 import { buildNarrative, EVIDENCE_LABEL } from '../domain/narrative';
 import { describeComparison } from '../domain/text';
-import type { Approach, DailyEntry, Problem } from '../domain/types';
+import type { Approach, DailyEntry, Medication, Problem } from '../domain/types';
 import { Buhio } from '../ui/Buhio';
 import { TrendChart } from '../ui/TrendChart';
 
@@ -21,11 +23,12 @@ export function Review({ repo }: { repo: Repo }) {
   const [loaded, setLoaded] = useState(false);
   const [groupOrder, setGroupOrder] = useState<string[]>([]);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [meds, setMeds] = useState<Medication[]>([]);
 
   useEffect(() => {
     void (async () => {
-      const [ps, as, es] = await Promise.all([repo.listProblems(true), repo.listApproaches(true), repo.listEntries()]);
-      setProblems(ps); setApproaches(as); setEntries(es);
+      const [ps, as, es, ms] = await Promise.all([repo.listProblems(true), repo.listApproaches(true), repo.listEntries(), repo.listMedications(true)]);
+      setProblems(ps); setApproaches(as); setEntries(es); setMeds(ms);
       setGroupOrder((await repo.getSettings()).groupOrder ?? []);
       setPid((cur) => cur || ps.find((p) => !p.archivedAt)?.id || ps[0]?.id || '');
       setLoaded(true);
@@ -58,6 +61,7 @@ export function Review({ repo }: { repo: Repo }) {
     [problems, approaches, entries, problem, end, period],
   );
   useEffect(() => { setOpenKey(null); }, [pid, choice]);
+  const medSeriesList = useMemo(() => medSeries(entries, meds, end, period), [entries, meds, end, period]);
   const optionGroups = useMemo(() => {
     const gs = buildGroups(problems, [], groupOrder).filter((g) => g.sections.some((s) => s.problems.length));
     return hasNamedGroups(gs) ? gs.map((g) => ({ label: g.name, items: g.sections.flatMap((s) => s.problems) })) : [{ label: '', items: problems }];
@@ -109,6 +113,24 @@ export function Review({ repo }: { repo: Repo }) {
             <summary>週ごとの平均（記録のある日のみ）</summary>
             <ul>{series.weeks.map((w) => <li key={w.from}>{w.from}〜{w.to}: {w.mean == null ? '記録なし' : `${w.mean.toFixed(1)}（${w.n}日分）`}</li>)}</ul>
           </details>
+        </section>
+      )}
+
+      {medSeriesList.length > 0 && (
+        <section className="card" aria-labelledby="med-h">
+          <h2 id="med-h">服薬の記録</h2>
+          <p className="muted small">{choice === 'all' ? `全期間（${period}日間）` : `直近${period}日`}の記録を、並べて見られます。記録の見返し用で、薬の効果の判定や、飲み方の提案はしません。</p>
+          {medSeriesList.map((s) => (
+            <article key={s.med.id} className="medcard">
+              <h3>{s.med.name}{s.med.archivedAt && <small className="muted">（はずした項目）</small>}</h3>
+              <p className="small">
+                記録のある日 <strong>{s.recorded}日</strong> ／ 飲んだ日 <strong>{s.taken}日</strong>
+                {s.avgDose != null && <> ／ 飲んだ日の平均 <strong>{Math.round(s.avgDose * 10) / 10}{s.med.unit ?? 'mg'}</strong></>}
+              </p>
+              <MedChart s={s} />
+            </article>
+          ))}
+          <p className="muted small">棒＝飲んだ量　×＝飲まなかった　薄い点＝未記録</p>
         </section>
       )}
 
