@@ -59,4 +59,18 @@ describe('ふりかえり：服薬の記録', () => {
     expect(within(card).getAllByRole('img').length).toBe(2); // グラフ（読み上げ用の説明つき）
     expect(within(card).getAllByRole('img')[0]).toHaveAttribute('aria-label', expect.stringContaining('服薬の記録'));
   });
+
+  it('ふだんは閉じている（アコーディオン）。タップで開く', async () => {
+    const d = new BuhiLogDB('med-review-fold');
+    const repo = createRepo(d);
+    await repo.addProblem('頭痛', undefined, '困りごと');
+    await d.medications.bulkAdd([med('t', 'トラゾドン', 0, { baseDose: 25 })]);
+    await repo.saveEntry({ localDate: toLocalDate(), problemRatings: {}, problemNotes: {}, approachStatuses: {}, medIntake: { t: 25 } });
+    render(<Review repo={repo} />);
+    const h = await screen.findByRole('heading', { name: '服薬の記録' });
+    const details = h.closest('details')!;
+    expect(details.open).toBe(false);
+    details.querySelector('summary')!.click();
+    expect(details.open).toBe(true);
+  });
 });
