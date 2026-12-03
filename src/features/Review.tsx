@@ -117,8 +117,9 @@ export function Review({ repo }: { repo: Repo }) {
       )}
 
       {medSeriesList.length > 0 && (
-        <section className="card" aria-labelledby="med-h">
-          <h2 id="med-h">服薬の記録</h2>
+        <section className="card medfold" aria-labelledby="med-h">
+          <details>
+          <summary><h2 id="med-h">服薬の記録</h2><span className="muted small">（タップで開く）</span></summary>
           <p className="muted small">{choice === 'all' ? `全期間（${period}日間）` : `直近${period}日`}の記録を、並べて見られます。記録の見返し用で、薬の効果の判定や、飲み方の提案はしません。</p>
           {medSeriesList.map((s) => (
             <article key={s.med.id} className="medcard">
@@ -131,6 +132,7 @@ export function Review({ repo }: { repo: Repo }) {
             </article>
           ))}
           <p className="muted small">棒＝飲んだ量　×＝飲まなかった　薄い点＝未記録</p>
+          </details>
         </section>
       )}
 
