@@ -10,6 +10,9 @@ import { Settings } from './features/Settings';
 import { BackupReminder } from './features/BackupReminder';
 import { Welcome } from './features/Welcome';
 import { UpdateBanner } from './ui/UpdateBanner';
+import { SyncBadge } from './ui/SyncBadge';
+import { db } from './db/db';
+import { hasUnsavedInput, startAutoSync } from './sync/auto';
 import { Buhio } from './ui/Buhio';
 
 type Tab = 'record' | 'calendar' | 'todo' | 'review' | 'settings';
@@ -24,18 +27,25 @@ export function App() {
   const [key, setKey] = useState(0);
   const [calDate, setCalDate] = useState<string | undefined>();
   const [todoCount, setTodoCount] = useState(0);
+  const [tick, setTick] = useState(0); // 同期で手元のデータが変わったら増やす（画面を読み直す）
 
   useEffect(() => {
     void repo.getSettings().then((s) => { setOnboarded(s.onboardingCompleted); setReady(true); });
     void repo.listTodos().then((t) => setTodoCount(t.length));
   }, []);
 
+  // 自動の同期（設定でオンにしてあるときだけ動く）。手元が変わったら、入力中でない画面だけ読み直す
+  useEffect(() => {
+    if (!ready || !onboarded) return;
+    return startAutoSync(db, { onPulled: () => { setTick((t) => t + 1); if (!hasUnsavedInput()) setKey((k) => k + 1); } });
+  }, [ready, onboarded]);
+
   if (!ready) return null;
   if (!onboarded) return <Welcome repo={repo} onDone={() => setOnboarded(true)} />;
 
   return (
     <div className="app">
-      <header><Buhio size={48} pose="jumping" /><span>ぶひろぐ</span></header>
+      <header><Buhio size={48} pose="jumping" /><span>ぶひろぐ</span><SyncBadge onOpen={() => setTab('settings')} /></header>
       <main>
         <UpdateBanner />
         {tab !== 'settings' && <BackupReminder key={`${tab}-${sub}`} repo={repo} onGo={() => setTab('settings')} />}
@@ -47,14 +57,14 @@ export function App() {
               ))}
             </nav>
             {sub === 'today' && <Today key={`${key}-${editDate ?? ''}`} repo={repo} initialDate={editDate} onOpenCalendar={(d) => { setCalDate(d); setTab('calendar'); }} />}
-            {sub === 'history' && <History repo={repo} onEdit={(d) => { setEditDate(d); setSub('today'); }} />}
-            {sub === 'manage' && <Manage repo={repo} />}
+            {sub === 'history' && <History key={tick} repo={repo} onEdit={(d) => { setEditDate(d); setSub('today'); }} />}
+            {sub === 'manage' && <Manage key={tick} repo={repo} />}
           </>
         )}
-        {tab === 'calendar' && <Calendar key={calDate ?? 'cal'} repo={repo} initialDate={calDate} onPick={(d) => { setEditDate(d); setSub('today'); setTab('record'); setKey((k) => k + 1); }} />}
-        {tab === 'todo' && <TodoPage repo={repo} onCount={setTodoCount} />}
-        {tab === 'review' && <Review repo={repo} />}
-        {tab === 'settings' && <Settings repo={repo} onRestored={() => { setOnboarded(true); setKey((k) => k + 1); setTab('record'); setSub('today'); }} onWiped={() => { setOnboarded(false); setTab('record'); setSub('today'); }} />}
+        {tab === 'calendar' && <Calendar key={`${calDate ?? 'cal'}-${tick}`} repo={repo} initialDate={calDate} onPick={(d) => { setEditDate(d); setSub('today'); setTab('record'); setKey((k) => k + 1); }} />}
+        {tab === 'todo' && <TodoPage key={tick} repo={repo} onCount={setTodoCount} />}
+        {tab === 'review' && <Review key={tick} repo={repo} />}
+        {tab === 'settings' && <Settings repo={repo} onSynced={() => { setTick((t) => t + 1); if (!hasUnsavedInput()) setKey((k) => k + 1); }} onRestored={() => { setOnboarded(true); setKey((k) => k + 1); setTab('record'); setSub('today'); }} onWiped={() => { setOnboarded(false); setTab('record'); setSub('today'); }} />}
       </main>
       <nav className="tabs" aria-label="メインメニュー">
         {([['record', '記録'], ['calendar', '予定'], ['todo', 'ToDo'], ['review', 'ふりかえり'], ['settings', '設定']] as [Tab, string][]).map(([t, l]) => (

@@ -3,9 +3,11 @@ import type { Repo } from '../db/repo';
 import { Buhio, POSES } from '../ui/Buhio';
 import { VersionInfo } from '../ui/VersionInfo';
 import { BackupPanel } from './BackupPanel';
+import { SyncPanel } from './SyncPanel';
+import { resetSyncStatus } from '../sync/auto';
 import { InstallGuide, SharedDeviceNotice, SupportInfo } from '../ui/Support';
 
-export function Settings({ repo, onWiped, onRestored }: { repo: Repo; onWiped: () => void; onRestored: () => void }) {
+export function Settings({ repo, onWiped, onRestored, onSynced }: { repo: Repo; onWiped: () => void; onRestored: () => void; onSynced?: () => void }) {
   const [persisted, setPersisted] = useState<boolean | null>(null);
   useEffect(() => {
     void (async () => {
@@ -19,6 +21,7 @@ export function Settings({ repo, onWiped, onRestored }: { repo: Repo; onWiped: (
     if (!confirm('すべての記録と設定を、この端末から削除します。元に戻せません。続けますか？')) return;
     if (!confirm('本当に削除しますか？ バックアップがない場合、記録は完全に失われます。')) return;
     await repo.wipeAll();
+    resetSyncStatus();
     onWiped();
   };
 
@@ -28,6 +31,7 @@ export function Settings({ repo, onWiped, onRestored }: { repo: Repo; onWiped: (
       <InstallGuide />
       <SharedDeviceNotice />
       <BackupPanel repo={repo} onRestored={onRestored} />
+      <SyncPanel onPulled={onSynced} />
       <section className="card">
         <h2>保存の状態</h2>
         <p>
