@@ -6,6 +6,21 @@ import { applyV9 } from '../domain/v9';
 import { ensureMorningTinnitus } from '../domain/tinnitus';
 import { applyBaseDoseChanges, ensureDaevigo, ensureMedications } from '../domain/medications';
 import type { AppSettings, Approach, CalendarEvent, DailyEntry, Medication, Problem, Todo } from '../domain/types';
+import { tombKey, type SyncTable, type Tombstone } from '../domain/sync';
+
+/** 端末どうしの同期の設定と状態（この端末だけのもの。バックアップには入れない） */
+export interface SyncConfigRow {
+  key: 'sync';
+  url: string;
+  token: string;
+  passphrase: string;
+  enabled: boolean;
+  deviceId: string;
+  lastSyncAt?: number;
+  lastError?: string;
+  /** 最後に合わせたサーバーの版 */
+  remoteVersion?: number;
+}
 
 type SettingsRow = AppSettings & { key: 'app' };
 
@@ -17,6 +32,12 @@ export class BuhiLogDB extends Dexie {
   medications!: Table<Medication, string>;
   events!: Table<CalendarEvent, string>;
   todos!: Table<Todo, string>;
+  tombstones!: Table<Tombstone, string>;
+  syncConfig!: Table<SyncConfigRow, string>;
+  /** 同期の書き込み中は、「変更があった」と数えない（同期が同期を呼ばないように） */
+  applyingSync = false;
+  /** 手元のデータが変わったときに呼ぶ（自動同期のきっかけ）。設定されていなければ何もしない */
+  onLocalChange: (() => void) | null = null;
 
   constructor(name = 'buhilog') {
     super(name);
@@ -265,6 +286,48 @@ export class BuhiLogDB extends Dexie {
         if (r.changed) await tx.table('medications').bulkPut(r.medications);
         await tx.table('settings').toCollection().modify((s: { schemaVersion?: number }) => { s.schemaVersion = 15; });
       });
+    // v16: 端末どうしの同期。「消した印」と、同期の設定の表を足す。既存の記録には触れない。
+    this.version(16)
+      .stores({
+        problems: 'id, order, archivedAt',
+        approaches: 'id, archivedAt',
+        dailyEntries: 'id, &localDate',
+        settings: 'key',
+        medications: 'id, order, archivedAt',
+        events: 'id, date',
+        todos: 'id, list, order',
+        tombstones: 'key, deletedAt',
+        syncConfig: 'key',
+      })
+      .upgrade(async (tx) => {
+        await tx.table('settings').toCollection().modify((s: { schemaVersion?: number }) => { s.schemaVersion = 16; });
+      });
+
+    // 消した印: 予定・ToDo・記録を消したとき、同期のために残す。同じ項目を作り直したら、印は外す。
+    const track = (name: SyncTable, keyOf: (o: { id: string; localDate?: string }) => string) => {
+      const table = this.table(name);
+      table.hook('creating', (_pk, obj) => {
+        if (this.applyingSync) return;
+        this.onLocalChange?.();
+        void Dexie.ignoreTransaction(() => this.tombstones.delete(tombKey(name, keyOf(obj)))).catch(() => undefined);
+      });
+      table.hook('updating', () => { if (!this.applyingSync) this.onLocalChange?.(); });
+      table.hook('deleting', (_pk, obj) => {
+        if (this.applyingSync) return;
+        this.onLocalChange?.();
+        const t: Tombstone = { key: tombKey(name, keyOf(obj)), table: name, id: keyOf(obj), deletedAt: Date.now() };
+        void Dexie.ignoreTransaction(() => this.tombstones.put(t)).catch(() => undefined);
+      });
+    };
+    track('events', (o) => o.id);
+    track('todos', (o) => o.id);
+    track('dailyEntries', (o) => o.localDate ?? o.id);
+    for (const n of ['problems', 'approaches', 'medications'] as const) {
+      const table = this.table(n);
+      table.hook('creating', () => { if (!this.applyingSync) this.onLocalChange?.(); });
+      table.hook('updating', () => { if (!this.applyingSync) this.onLocalChange?.(); });
+    }
+    this.settings.hook('updating', () => { if (!this.applyingSync) this.onLocalChange?.(); });
   }
 }
 

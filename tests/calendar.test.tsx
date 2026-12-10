@@ -60,7 +60,7 @@ describe('カレンダー画面', () => {
     await user.click(screen.getByRole('button', { name: '決定' }));
     await user.click(screen.getByRole('button', { name: '保存する' }));
     const list = await screen.findByRole('region', { name: '11月10日（火）の予定' });
-    expect(within(list).getByText('通院')).toBeInTheDocument();
+    expect(await within(list).findByText('通院')).toBeInTheDocument();
     expect(within(list).getByText('10:00〜')).toBeInTheDocument();
     expect(screen.getByRole('gridcell', { name: /11月10日（火） 予定1件/ })).toBeInTheDocument();
     // 編集

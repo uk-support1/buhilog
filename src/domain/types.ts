@@ -186,6 +186,8 @@ export const AppSettingsSchema = z.object({
   backupReminderDays: z.number().int().min(1).max(365),
   /** 画面のグループ（タブ）の並び順 */
   groupOrder: z.array(z.string().max(MAX_NAME)).optional(),
+  /** 設定を最後に変えた時刻（端末どうしの同期で、新しいほうを残すために使う） */
+  updatedAt: ts.optional(),
   /** 「上げる方法」の一覧（なければ初期の一覧を使う） */
   boostActions: z.array(BoostActionSchema).max(30).optional(),
   characterId: z.string().optional(),
@@ -193,7 +195,7 @@ export const AppSettingsSchema = z.object({
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 export const DEFAULT_SETTINGS: AppSettings = {
   schemaVersion: SCHEMA_VERSION,
   onboardingCompleted: false,

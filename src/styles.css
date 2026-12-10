@@ -205,3 +205,8 @@ select.ghost { color:var(--muted); opacity:.75; border-style:dashed; } .ghosthin
 .medcard { border-top:1px dotted var(--line); padding-top:8px; margin-top:8px; } .medcard h3 { margin:4px 0; } .medchart svg { width:100%; height:auto; }
 /* 服薬の記録は、ふだんは閉じておく（アコーディオン） */
 .medfold summary { cursor:pointer; display:flex; align-items:center; gap:8px; list-style:none; } .medfold summary::-webkit-details-marker { display:none; } .medfold summary h2 { margin:0; flex:0 1 auto; } .medfold summary::before { content:'▶'; color:var(--accent); font-size:.9rem; } .medfold details[open] > summary::before { content:'▼'; }
+/* 同期の状態 */
+.syncbadge { margin-left:auto; min-height:32px; padding:2px 10px; font-size:.8rem; width:auto; border-radius:999px; background:#e8f6ee; color:#1f6b3a; border:1px solid #b6e0c6; }
+.syncbadge.syncing { background:#eef4fb; color:#2f6aa8; border-color:#c8dbef; } .syncbadge.error { background:#fde7e5; color:#b3332b; border-color:#f0b8b3; }
+.syncstate { padding:8px 12px; border-radius:12px; margin:8px 0; background:#e8f6ee; font-weight:700; } .syncstate.error { background:#fde7e5; color:#b3332b; } .syncstate.syncing { background:#eef4fb; }
+.syncpanel .field input { width:100%; }

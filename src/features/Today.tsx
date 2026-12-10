@@ -10,6 +10,7 @@ import { Buhio } from '../ui/Buhio';
 import { PROBLEM_SCALE_LABEL } from '../domain/scale';
 import { ScoreInput } from '../ui/ScoreInput';
 import { approachShown } from '../domain/approachVisibility';
+import { setUnsavedInput } from '../sync/auto';
 import { TimeSelect } from '../ui/TimeSelect';
 import { TodayEvents } from './TodayEvents';
 
@@ -117,6 +118,9 @@ export function Today({ repo, initialDate, onOpenCalendar }: { repo: Repo; initi
   const inline = useMemo(() => new Set([...paired, ...approaches.filter((a) => a.underProblemId).map((a) => a.id)]), [paired, approaches]);
   const approachOf = (id?: string) => (id ? approaches.find((a) => a.id === id) : undefined);
   const activeTab = grouped ? (tab === MEMO_TAB || groups.some((g) => g.name === tab) ? tab : groups[0].name) : '';
+
+  // 入力途中の間は、同期で画面を作り直さない（入力が消えないように）
+  useEffect(() => { setUnsavedInput(dirty); return () => setUnsavedInput(false); }, [dirty]);
 
   const edit = (f: (x: Form) => Form) => { setForm(f); setDirty(true); setMsg(''); };
 

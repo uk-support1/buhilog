@@ -155,7 +155,7 @@ export function createRepo(d: BuhiLogDB = db) {
       });
     },
     /** 消した予定を、そのまま戻す */
-    async restoreEvents(list: CalendarEvent[]) { await d.events.bulkPut(list.map((e) => EventSchema.parse(e))); },
+    async restoreEvents(list: CalendarEvent[]) { const now = Date.now(); await d.events.bulkPut(list.map((e) => EventSchema.parse({ ...e, updatedAt: now }))); },
     /** 読み込んだ予定を追加する。同じ元ID(uid)の予定は、上書きして重複させない。追加・更新の件数を返す */
     async importEvents(list: Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt'>[]): Promise<{ added: number; updated: number }> {
       return d.transaction('rw', d.events, async () => {
@@ -200,7 +200,7 @@ export function createRepo(d: BuhiLogDB = db) {
     },
     async deleteTodo(id: string) { await d.todos.delete(id); },
     /** 消したものを、元の場所に戻す（「元に戻す」用） */
-    async restoreTodo(t: Todo) { await d.todos.put(TodoSchema.parse(t)); },
+    async restoreTodo(t: Todo) { await d.todos.put(TodoSchema.parse({ ...t, updatedAt: Date.now() })); },
 
     // ---- 設定 ----
     async getSettings(): Promise<AppSettings> {
@@ -212,7 +212,7 @@ export function createRepo(d: BuhiLogDB = db) {
     async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
       return d.transaction('rw', d.settings, async () => {
         const cur = await this.getSettings();
-        const next = AppSettingsSchema.parse({ ...cur, ...patch });
+        const next = AppSettingsSchema.parse({ ...cur, ...patch, updatedAt: Date.now() });
         await d.settings.put({ ...next, key: 'app' });
         return next;
       });
@@ -220,8 +220,8 @@ export function createRepo(d: BuhiLogDB = db) {
 
     /** 全件削除（設定画面から二重確認のうえ呼ぶ） */
     async wipeAll() {
-      await d.transaction('rw', [d.problems, d.approaches, d.dailyEntries, d.settings, d.medications, d.events, d.todos], async () => {
-        await Promise.all([d.problems.clear(), d.approaches.clear(), d.dailyEntries.clear(), d.settings.clear(), d.medications.clear(), d.events.clear(), d.todos.clear()]);
+      await d.transaction('rw', [d.problems, d.approaches, d.dailyEntries, d.settings, d.medications, d.events, d.todos, d.tombstones, d.syncConfig], async () => {
+        await Promise.all([d.problems.clear(), d.approaches.clear(), d.dailyEntries.clear(), d.settings.clear(), d.medications.clear(), d.events.clear(), d.todos.clear(), d.tombstones.clear(), d.syncConfig.clear()]);
       });
     },
   };
