@@ -6,7 +6,7 @@ import { convertDayFactors, ensureMorningMotivation, ensureMotivationActions } f
 import { boostActionsOf } from '../domain/boost';
 import { applyV9 } from '../domain/v9';
 import { ensureMorningTinnitus } from '../domain/tinnitus';
-import { ensureDaevigo, ensureMedications } from '../domain/medications';
+import { applyBaseDoseChanges, ensureDaevigo, ensureMedications } from '../domain/medications';
 import { ensureVitalitySigns } from '../domain/signs';
 import {
   AppSettingsSchema, ApproachSchema, DailyEntrySchema, EventSchema, MedicationSchema, ProblemSchema, SCHEMA_VERSION, TodoSchema,
@@ -102,6 +102,11 @@ function normalizeOlder(json: unknown): void {
   // v14: 睡眠の「朝の耳鳴り」
   if (j.settings && (j.settings.schemaVersion ?? 0) < 14 && Array.isArray(j.problems)) {
     (j as { problems: Problem[] }).problems = ensureMorningTinnitus(j.problems as unknown as Problem[], () => crypto.randomUUID(), Date.now()).problems;
+  }
+  // v15: デエビゴの基本の量（5mg）、セルトラリンの基本の量（25mg）
+  if (j.settings && (j.settings.schemaVersion ?? 0) < 15) {
+    const h = j as { medications?: Medication[] };
+    if (h.medications) h.medications = applyBaseDoseChanges(h.medications, Date.now()).medications;
   }
   if (j.settings) j.settings.schemaVersion = SCHEMA_VERSION;
 }

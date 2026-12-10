@@ -27,7 +27,7 @@ interface Def {
 }
 const DEFS: Def[] = [
   { name: 'クービビック', kind: 'dose', baseDose: 50, group: '前夜要因', section: '服薬' },
-  { name: 'セルトラリン', kind: 'dose', baseDose: 50, group: '前夜要因', section: '服薬' },
+  { name: 'セルトラリン', kind: 'dose', baseDose: 25, group: '前夜要因', section: '服薬' },
   { name: 'トラゾドン', kind: 'dose', baseDose: 25, group: '前夜要因', section: '服薬' },
   { name: 'コンサータ', kind: 'taken', group: '朝要因', section: '服薬' },
   { name: 'アセトアミノフェン', kind: 'taken', group: '困りごと', problemName: '頭痛' },
@@ -109,15 +109,34 @@ export function medProgress(entry: Pick<DailyEntry, 'medIntake'>, meds: Medicati
   return { filled: meds.filter((m) => entry.medIntake?.[m.id] !== undefined).length, total: meds.length };
 }
 
+/** デエビゴの基本の量（ふだん飲む量。選べる量は 0・2.5・5） */
+export const DAEVIGO_BASE = 5;
+
 /**
- * デエビゴ（たまに飲む薬。量は 2.5mg か 5mg）を、前夜要因の服薬に足す（何度実行しても同じ結果）。
- * 「基本の量」はないので、「すべて飲んだ」には含まれない。過去の記録のメモは変えない。
+ * デエビゴ（量は 2.5mg か 5mg。ふだんは 5mg）を、前夜要因の服薬に足す（何度実行しても同じ結果）。
+ * 基本の量が 5mg なので、「すべて飲んだ」に含まれる。過去の記録のメモは変えない。
  */
 export function ensureDaevigo(medications: Medication[], newId: () => string, now: number): { medications: Medication[]; changed: boolean } {
   if (medications.some((m) => m.name === 'デエビゴ')) return { medications, changed: false };
   const m: Medication = {
-    id: newId(), name: 'デエビゴ', kind: 'dose', unit: 'mg', group: '前夜要因', section: '服薬',
+    id: newId(), name: 'デエビゴ', kind: 'dose', unit: 'mg', baseDose: DAEVIGO_BASE, group: '前夜要因', section: '服薬',
     order: medications.reduce((x, y) => Math.max(x, y.order), -1) + 1, createdAt: now, updatedAt: now,
   };
   return { medications: [...medications, m], changed: true };
+}
+
+/**
+ * 基本の量の変更（何度実行しても同じ結果。以前の初期値のときだけ変える＝あとで自分で変えた値は上書きしない）:
+ *  - デエビゴ: 基本の量なし（ときどき飲む薬）→ 5mg（ふだん飲む薬）
+ *  - セルトラリン: 50mg → 25mg
+ */
+export function applyBaseDoseChanges(medications: Medication[], now: number): { medications: Medication[]; changed: boolean } {
+  let changed = false;
+  const meds = medications.map((m) => {
+    if (m.kind !== 'dose') return m;
+    if (m.name === 'デエビゴ' && m.baseDose == null) { changed = true; return { ...m, baseDose: DAEVIGO_BASE, updatedAt: now }; }
+    if (m.name === 'セルトラリン' && m.baseDose === 50) { changed = true; return { ...m, baseDose: 25, updatedAt: now }; }
+    return m;
+  });
+  return { medications: changed ? meds : medications, changed };
 }

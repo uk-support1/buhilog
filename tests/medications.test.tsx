@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION } from '../src/domain/types';
+import { SCHEMA_VERSION, type Medication } from '../src/domain/types';
 import Dexie from 'dexie';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -23,7 +23,7 @@ describe('ensureMedications', () => {
     const r = ensureMedications([prob('p1', '頭痛')], [], [], nid, 1);
     const by = (name: string) => r.medications.find((m) => m.name === name)!;
     expect(by('クービビック')).toMatchObject({ kind: 'dose', baseDose: 50, unit: 'mg', group: '前夜要因' });
-    expect(by('セルトラリン')).toMatchObject({ kind: 'dose', baseDose: 50, group: '前夜要因' });
+    expect(by('セルトラリン')).toMatchObject({ kind: 'dose', baseDose: 25, group: '前夜要因' });
     expect(by('トラゾドン')).toMatchObject({ kind: 'dose', baseDose: 25, group: '前夜要因' });
     expect(by('コンサータ')).toMatchObject({ kind: 'taken', group: '朝要因' });
     expect(by('アセトアミノフェン')).toMatchObject({ kind: 'taken', linkedProblemId: 'p1' });
@@ -137,7 +137,7 @@ describe('今日の画面: 服薬', () => {
     expect(screen.getByRole('tab', { name: /前夜要因0\/4/ })).toBeInTheDocument(); // お酒1 + 服薬3
     await user.click(screen.getByRole('button', { name: /すべて飲んだ（基本の量を入れる）/ }));
     expect(screen.getByLabelText('クービビックの量')).toHaveValue('50');
-    expect(sert).toHaveValue('50');
+    expect(sert).toHaveValue('25'); // セルトラリンの基本の量は25mg
     expect(screen.getByLabelText('トラゾドンの量')).toHaveValue('25');
     expect(screen.getByRole('tab', { name: /前夜要因3\/4/ })).toBeInTheDocument();
     await user.selectOptions(sert, '37.5'); // 量を変える
@@ -194,34 +194,35 @@ describe('デエビゴ（たまに飲む薬）', () => {
     expect(doseOptionsFor('デエビゴ')).toEqual([0, 2.5, 5]);
     expect(doseOptionsFor('セルトラリン')).toEqual([0, 12.5, 25, 37.5, 50]);
   });
-  it('足す。何度実行しても1つだけ。基本の量はない', () => {
+  it('足す。何度実行しても1つだけ。基本の量は5mg（ふだん飲む薬）', () => {
     const a = ensureDaevigo([], () => 'd', 1);
     expect(a.medications).toHaveLength(1);
     expect(a.medications[0]).toMatchObject({ name: 'デエビゴ', kind: 'dose', unit: 'mg', group: '前夜要因', section: '服薬' });
-    expect(a.medications[0].baseDose).toBeUndefined();
+    expect(a.medications[0].baseDose).toBe(5);
     expect(ensureDaevigo(a.medications, () => 'e', 2).changed).toBe(false);
   });
-  it('「すべて飲んだ」には含まれず、量は2.5・5から選べる。選んだ量は保存される', async () => {
+  it('「すべて飲んだ」で基本の5mgが入り、量は0・2.5・5から選べる。選んだ量は保存される', async () => {
     const user = userEvent.setup();
     const d = new BuhiLogDB('daevigo-ui');
     const r2 = createRepo(d);
     const now = Date.now();
     await d.medications.bulkAdd([
-      { id: 'm1', name: 'セルトラリン', kind: 'dose', unit: 'mg', baseDose: 50, group: '前夜要因', section: '服薬', order: 0, createdAt: now, updatedAt: now },
+      { id: 'm1', name: 'セルトラリン', kind: 'dose', unit: 'mg', baseDose: 25, group: '前夜要因', section: '服薬', order: 0, createdAt: now, updatedAt: now },
       { id: 'm2', name: 'トラゾドン', kind: 'dose', unit: 'mg', baseDose: 25, group: '前夜要因', section: '服薬', order: 1, createdAt: now, updatedAt: now },
-      { id: 'm3', name: 'デエビゴ', kind: 'dose', unit: 'mg', group: '前夜要因', section: '服薬', order: 2, createdAt: now, updatedAt: now },
+      { id: 'm3', name: 'デエビゴ', kind: 'dose', unit: 'mg', baseDose: 5, group: '前夜要因', section: '服薬', order: 2, createdAt: now, updatedAt: now },
     ]);
     await r2.addProblem('睡眠の質', undefined, '睡眠');
     await r2.addApproach('寝る前の習慣', [], undefined, '前夜要因');
     render(<Today repo={r2} initialDate="2026-11-23" />);
     await user.click(await screen.findByRole('tab', { name: /前夜要因/ }));
     await user.click(await screen.findByRole('button', { name: /すべて飲んだ/ }));
-    expect((screen.getByLabelText('セルトラリンの量') as HTMLSelectElement).value).toBe('50');
-    expect((screen.getByLabelText('デエビゴの量') as HTMLSelectElement).value).toBe(''); // 含まれない（未入力のまま）
+    expect((screen.getByLabelText('セルトラリンの量') as HTMLSelectElement).value).toBe('25');
+    expect((screen.getByLabelText('デエビゴの量') as HTMLSelectElement).value).toBe('5'); // ふだん飲む薬なので、「すべて飲んだ」に入る
+    expect(screen.queryByRole('group', { name: 'ときどき飲む薬' })).toBeNull(); // 基本の量があるので、別枠にはならない
     expect(within(screen.getByLabelText('デエビゴの量')).getAllByRole('option').map((o) => o.textContent)).toEqual(['未入力', '0 mg（飲まなかった）', '2.5 mg', '5 mg']);
     await user.selectOptions(screen.getByLabelText('デエビゴの量'), '2.5');
     await user.click(screen.getByRole('button', { name: /保存/ }));
-    await waitFor(async () => expect((await r2.getEntry('2026-11-23'))?.medIntake).toMatchObject({ m3: 2.5, m1: 50 }));
+    await waitFor(async () => expect((await r2.getEntry('2026-11-23'))?.medIntake).toMatchObject({ m3: 2.5, m1: 25 }));
   });
 });
 
@@ -233,23 +234,23 @@ describe('服薬：ときどき飲む薬の見せ方とメモ', () => {
     await d.medications.bulkAdd([
       { id: 'm1', name: 'セルトラリン', kind: 'dose', unit: 'mg', baseDose: 50, group: '前夜要因', section: '服薬', order: 0, createdAt: now, updatedAt: now },
       { id: 'm2', name: 'トラゾドン', kind: 'dose', unit: 'mg', baseDose: 25, group: '前夜要因', section: '服薬', order: 1, createdAt: now, updatedAt: now },
-      { id: 'm3', name: 'デエビゴ', kind: 'dose', unit: 'mg', group: '前夜要因', section: '服薬', order: 2, createdAt: now, updatedAt: now },
+      { id: 'm3', name: 'ときどきの薬', kind: 'dose', unit: 'mg', group: '前夜要因', section: '服薬', order: 2, createdAt: now, updatedAt: now },
     ]);
     await repo.addApproach('寝る前の習慣', [], undefined, '前夜要因');
     await repo.addProblem('睡眠の質', undefined, '睡眠'); // 困りごとが1つもないと保存ボタンが使えない
     return repo;
   }
-  it('デエビゴは「ときどき飲む薬」の枠に分かれ、「ボタンに含まれません」と出る。通常の薬の並びには入らない', async () => {
+  it('基本の量がない薬は「ときどき飲む薬」の枠に分かれ、「ボタンに含まれません」と出る。通常の薬の並びには入らない', async () => {
     const user = userEvent.setup();
     const repo = await setup('occ1');
     render(<Today repo={repo} initialDate="2026-11-24" />);
     await user.click(await screen.findByRole('tab', { name: /前夜要因/ }));
     const occ = await screen.findByRole('group', { name: 'ときどき飲む薬' });
     expect(within(occ).getByText('ボタンに含まれません')).toBeInTheDocument();
-    expect(within(occ).getByLabelText('デエビゴの量')).toBeInTheDocument();
+    expect(within(occ).getByLabelText('ときどきの薬の量')).toBeInTheDocument();
     expect(within(occ).queryByLabelText('セルトラリンの量')).toBeNull();
     await user.click(screen.getByRole('button', { name: /すべて飲んだ/ }));
-    expect((within(occ).getByLabelText('デエビゴの量') as HTMLSelectElement).value).toBe('');
+    expect((within(occ).getByLabelText('ときどきの薬の量') as HTMLSelectElement).value).toBe('');
   });
   it('服薬のメモを書いて保存でき、開き直しても残り、CSVにも出る', async () => {
     const user = userEvent.setup();
@@ -264,5 +265,31 @@ describe('服薬：ときどき飲む薬の見せ方とメモ', () => {
     await user.click(await screen.findByRole('tab', { name: /前夜要因/ }));
     expect((await screen.findByLabelText('服薬のメモ') as HTMLTextAreaElement).value).toBe('夜中に目が覚めたので5mg');
     expect(buildCsv(await buildBackup(repo))).toContain('"服薬メモ","前夜要因","","夜中に目が覚めたので5mg"');
+  });
+});
+
+import { applyBaseDoseChanges } from '../src/domain/medications';
+describe('基本の量の変更（デエビゴ5mg・セルトラリン25mg）', () => {
+  const mk = (id: string, name: string, baseDose?: number): Medication => ({ id, name, kind: 'dose', unit: 'mg', baseDose, order: 0, createdAt: 0, updatedAt: 0 });
+  it('以前の初期値のときだけ変える。何度実行しても同じで、自分で変えた値は上書きしない', () => {
+    const r = applyBaseDoseChanges([mk('s', 'セルトラリン', 50), mk('d', 'デエビゴ'), mk('t', 'トラゾドン', 25)], 9);
+    expect(r.changed).toBe(true);
+    expect(r.medications.map((m) => m.baseDose)).toEqual([25, 5, 25]);
+    expect(applyBaseDoseChanges(r.medications, 10).changed).toBe(false);
+    const mine = applyBaseDoseChanges([mk('s', 'セルトラリン', 37.5), mk('d', 'デエビゴ', 2.5)], 9);
+    expect(mine.changed).toBe(false);
+    expect(mine.medications.map((m) => m.baseDose)).toEqual([37.5, 2.5]);
+  });
+  it('旧いDBを開くと変わり、過去の記録は変わらない', async () => {
+    const legacy = new Dexie('legacy-v14');
+    const stores = { problems: 'id, order, archivedAt', approaches: 'id, archivedAt', dailyEntries: 'id, &localDate', settings: 'key', medications: 'id, order, archivedAt', events: 'id, date', todos: 'id, list, order' };
+    for (let v = 1; v <= 14; v++) legacy.version(v).stores(stores);
+    await legacy.table('medications').bulkAdd([mk('s', 'セルトラリン', 50), mk('d', 'デエビゴ')]);
+    await legacy.table('dailyEntries').add(en('2026-12-01', { medIntake: { s: 50 } }));
+    await legacy.table('settings').add({ key: 'app', schemaVersion: 14, onboardingCompleted: true, backupReminderDays: 14 });
+    legacy.close();
+    const repo = createRepo(new BuhiLogDB('legacy-v14'));
+    expect(Object.fromEntries((await repo.listMedications()).map((m) => [m.name, m.baseDose]))).toEqual({ セルトラリン: 25, デエビゴ: 5 });
+    expect((await repo.getEntry('2026-12-01'))?.medIntake).toEqual({ s: 50 }); // 過去に飲んだ量は、そのまま
   });
 });
