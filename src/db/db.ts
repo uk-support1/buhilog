@@ -4,7 +4,7 @@ import { convertDayFactors, ensureMorningMotivation, ensureMotivationActions } f
 import { ensureVitalitySigns } from '../domain/signs';
 import { applyV9 } from '../domain/v9';
 import { ensureMorningTinnitus } from '../domain/tinnitus';
-import { ensureDaevigo, ensureMedications } from '../domain/medications';
+import { applyBaseDoseChanges, ensureDaevigo, ensureMedications } from '../domain/medications';
 import type { AppSettings, Approach, CalendarEvent, DailyEntry, Medication, Problem, Todo } from '../domain/types';
 
 type SettingsRow = AppSettings & { key: 'app' };
@@ -248,6 +248,22 @@ export class BuhiLogDB extends Dexie {
         const r = ensureMorningTinnitus(await tx.table('problems').toArray(), () => crypto.randomUUID(), Date.now());
         if (r.changed) await tx.table('problems').bulkPut(r.problems);
         await tx.table('settings').toCollection().modify((s: { schemaVersion?: number }) => { s.schemaVersion = 14; });
+      });
+    // v15: デエビゴを「ふだん飲む薬」（基本5mg）に、セルトラリンの基本の量を25mgに。過去の記録には触れない。
+    this.version(15)
+      .stores({
+        problems: 'id, order, archivedAt',
+        approaches: 'id, archivedAt',
+        dailyEntries: 'id, &localDate',
+        settings: 'key',
+        medications: 'id, order, archivedAt',
+        events: 'id, date',
+        todos: 'id, list, order',
+      })
+      .upgrade(async (tx) => {
+        const r = applyBaseDoseChanges(await tx.table('medications').toArray(), Date.now());
+        if (r.changed) await tx.table('medications').bulkPut(r.medications);
+        await tx.table('settings').toCollection().modify((s: { schemaVersion?: number }) => { s.schemaVersion = 15; });
       });
   }
 }
