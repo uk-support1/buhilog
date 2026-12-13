@@ -190,8 +190,8 @@ describe('履歴の数え方・分析', () => {
 
 import { doseOptionsFor, ensureDaevigo } from '../src/domain/medications';
 describe('デエビゴ（たまに飲む薬）', () => {
-  it('選べる量は 0・2.5・5 だけ。ほかの薬の選択肢は変わらない', () => {
-    expect(doseOptionsFor('デエビゴ')).toEqual([0, 2.5, 5]);
+  it('選べる量は 0・2.5・5・7.5・10。ほかの薬の選択肢は変わらない', () => {
+    expect(doseOptionsFor('デエビゴ')).toEqual([0, 2.5, 5, 7.5, 10]);
     expect(doseOptionsFor('セルトラリン')).toEqual([0, 12.5, 25, 37.5, 50]);
   });
   it('足す。何度実行しても1つだけ。基本の量は5mg（ふだん飲む薬）', () => {
@@ -201,7 +201,7 @@ describe('デエビゴ（たまに飲む薬）', () => {
     expect(a.medications[0].baseDose).toBe(5);
     expect(ensureDaevigo(a.medications, () => 'e', 2).changed).toBe(false);
   });
-  it('「すべて飲んだ」で基本の5mgが入り、量は0・2.5・5から選べる。選んだ量は保存される', async () => {
+  it('「すべて飲んだ」で基本の5mgが入り、量は0・2.5・5・7.5・10から選べる。選んだ量は保存される', async () => {
     const user = userEvent.setup();
     const d = new BuhiLogDB('daevigo-ui');
     const r2 = createRepo(d);
@@ -219,7 +219,7 @@ describe('デエビゴ（たまに飲む薬）', () => {
     expect((screen.getByLabelText('セルトラリンの量') as HTMLSelectElement).value).toBe('25');
     expect((screen.getByLabelText('デエビゴの量') as HTMLSelectElement).value).toBe('5'); // ふだん飲む薬なので、「すべて飲んだ」に入る
     expect(screen.queryByRole('group', { name: 'ときどき飲む薬' })).toBeNull(); // 基本の量があるので、別枠にはならない
-    expect(within(screen.getByLabelText('デエビゴの量')).getAllByRole('option').map((o) => o.textContent)).toEqual(['未入力', '0 mg（飲まなかった）', '2.5 mg', '5 mg']);
+    expect(within(screen.getByLabelText('デエビゴの量')).getAllByRole('option').map((o) => o.textContent)).toEqual(['未入力', '0 mg（飲まなかった）', '2.5 mg', '5 mg', '7.5 mg', '10 mg']);
     await user.selectOptions(screen.getByLabelText('デエビゴの量'), '2.5');
     await user.click(screen.getByRole('button', { name: /保存/ }));
     await waitFor(async () => expect((await r2.getEntry('2026-11-23'))?.medIntake).toMatchObject({ m3: 2.5, m1: 25 }));
