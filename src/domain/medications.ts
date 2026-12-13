@@ -10,8 +10,8 @@ export const DOSE_UNIT = 'mg';
 /** トラゾドンは、25mg錠を 1/4・1/3・1と1/4・1と1/3 に分けて飲むことがあるため、その量も選べる（mgに直して小数2桁） */
 const EXTRA_DOSES: Record<string, number[]> = { トラゾドン: [6.25, 8.33, 31.25, 33.33] };
 const DOSE_NOTE: Record<string, string> = { '6.25': '1/4錠', '8.33': '1/3錠', '31.25': '1と1/4錠', '33.33': '1と1/3錠' };
-/** 薬ごとに選べる量が決まっているもの（デエビゴは、たまに飲む薬で、2.5mgか5mg） */
-const OWN_DOSES: Record<string, number[]> = { デエビゴ: [0, 2.5, 5] };
+/** 薬ごとに選べる量が決まっているもの（デエビゴは 0・2.5・5・7.5・10mg） */
+const OWN_DOSES: Record<string, number[]> = { デエビゴ: [0, 2.5, 5, 7.5, 10] };
 export const doseOptionsFor = (name: string): number[] =>
   OWN_DOSES[name] ?? [...DOSE_OPTIONS, ...(EXTRA_DOSES[name] ?? [])].sort((a, b) => a - b);
 export const doseNote = (name: string, v: string): string => (name in EXTRA_DOSES ? DOSE_NOTE[v] ?? '' : '');
@@ -109,7 +109,7 @@ export function medProgress(entry: Pick<DailyEntry, 'medIntake'>, meds: Medicati
   return { filled: meds.filter((m) => entry.medIntake?.[m.id] !== undefined).length, total: meds.length };
 }
 
-/** デエビゴの基本の量（ふだん飲む量。選べる量は 0・2.5・5） */
+/** デエビゴの基本の量（ふだん飲む量。選べる量は 0・2.5・5・7.5・10） */
 export const DAEVIGO_BASE = 5;
 
 /**
