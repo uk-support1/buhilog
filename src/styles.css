@@ -210,3 +210,6 @@ select.ghost { color:var(--muted); opacity:.75; border-style:dashed; } .ghosthin
 .syncbadge.syncing { background:#eef4fb; color:#2f6aa8; border-color:#c8dbef; } .syncbadge.error { background:#fde7e5; color:#b3332b; border-color:#f0b8b3; }
 .syncstate { padding:8px 12px; border-radius:12px; margin:8px 0; background:#e8f6ee; font-weight:700; } .syncstate.error { background:#fde7e5; color:#b3332b; } .syncstate.syncing { background:#eef4fb; }
 .syncpanel .field input { width:100%; }
+/* 服薬の注意メモ（アコーディオン） */
+.medcaution { margin:6px 0 2px; border:2px solid #f0b8b3; background:#fff3f2; border-radius:12px; padding:4px 10px; } .medcaution summary { cursor:pointer; font-weight:800; color:#b3332b; padding:6px 0; }
+.cautiontext { white-space:pre-wrap; margin:4px 0 8px; line-height:1.7; }

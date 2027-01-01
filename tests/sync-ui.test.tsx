@@ -7,7 +7,10 @@ import { getSyncStatus, resetSyncStatus, setUnsavedInput, hasUnsavedInput, start
 import { getSyncConfig, saveSyncConfig } from '../src/sync/engine';
 import { SyncPanel } from '../src/features/SyncPanel';
 import { SyncBadge } from '../src/ui/SyncBadge';
+import { kdf } from '../src/sync/crypto';
 import { fakeSyncServer } from './helpers/fakeSyncServer';
+
+kdf.iterations = 1000; // 試験を速くするため（本番は20万回）
 
 const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

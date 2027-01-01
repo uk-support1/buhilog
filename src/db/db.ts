@@ -4,7 +4,7 @@ import { convertDayFactors, ensureMorningMotivation, ensureMotivationActions } f
 import { ensureVitalitySigns } from '../domain/signs';
 import { applyV9 } from '../domain/v9';
 import { ensureMorningTinnitus } from '../domain/tinnitus';
-import { applyBaseDoseChanges, ensureDaevigo, ensureMedications } from '../domain/medications';
+import { applyBaseDoseChanges, applyCautions, ensureDaevigo, ensureMedications } from '../domain/medications';
 import type { AppSettings, Approach, CalendarEvent, DailyEntry, Medication, Problem, Todo } from '../domain/types';
 import { tombKey, type SyncTable, type Tombstone } from '../domain/sync';
 
@@ -36,6 +36,13 @@ export class BuhiLogDB extends Dexie {
   syncConfig!: Table<SyncConfigRow, string>;
   /** 同期の書き込み中は、「変更があった」と数えない（同期が同期を呼ばないように） */
   applyingSync = false;
+  /** 消した印の書き込み（消したあとに、少し遅れて行う）。同期の前に、これが終わるのを待つ */
+  private pendingTombstones = new Set<Promise<unknown>>();
+  flushTombstones = () => Promise.all([...this.pendingTombstones]).then(() => undefined);
+  private writeTombstone(op: () => Promise<unknown>) {
+    const p: Promise<unknown> = Dexie.ignoreTransaction(op).catch(() => undefined).finally(() => this.pendingTombstones.delete(p));
+    this.pendingTombstones.add(p);
+  }
   /** 手元のデータが変わったときに呼ぶ（自動同期のきっかけ）。設定されていなければ何もしない */
   onLocalChange: (() => void) | null = null;
 
@@ -303,20 +310,41 @@ export class BuhiLogDB extends Dexie {
         await tx.table('settings').toCollection().modify((s: { schemaVersion?: number }) => { s.schemaVersion = 16; });
       });
 
+    // v17: コンサータに、自分用の注意メモ（睡眠が悪い日は飲まない）を付ける。ほかの記録には触れない。
+    this.version(17)
+      .stores({
+        problems: 'id, order, archivedAt',
+        approaches: 'id, archivedAt',
+        dailyEntries: 'id, &localDate',
+        settings: 'key',
+        medications: 'id, order, archivedAt',
+        events: 'id, date',
+        todos: 'id, list, order',
+        tombstones: 'key, deletedAt',
+        syncConfig: 'key',
+      })
+      .upgrade(async (tx) => {
+        const r = applyCautions(await tx.table('medications').toArray(), Date.now());
+        if (r.changed) await tx.table('medications').bulkPut(r.medications);
+        await tx.table('settings').toCollection().modify((s: { schemaVersion?: number }) => { s.schemaVersion = 17; });
+      });
+
+    // ※ 新しい版（this.version(N)）は、必ずこの「消した印」の設定より上に書く。
+    //   テーブルを使ったあとに版を足すと、テーブルが作り直されて、下の設定（フック）が効かなくなる。
     // 消した印: 予定・ToDo・記録を消したとき、同期のために残す。同じ項目を作り直したら、印は外す。
     const track = (name: SyncTable, keyOf: (o: { id: string; localDate?: string }) => string) => {
       const table = this.table(name);
       table.hook('creating', (_pk, obj) => {
         if (this.applyingSync) return;
         this.onLocalChange?.();
-        void Dexie.ignoreTransaction(() => this.tombstones.delete(tombKey(name, keyOf(obj)))).catch(() => undefined);
+        this.writeTombstone(() => this.tombstones.delete(tombKey(name, keyOf(obj))));
       });
       table.hook('updating', () => { if (!this.applyingSync) this.onLocalChange?.(); });
       table.hook('deleting', (_pk, obj) => {
         if (this.applyingSync) return;
         this.onLocalChange?.();
         const t: Tombstone = { key: tombKey(name, keyOf(obj)), table: name, id: keyOf(obj), deletedAt: Date.now() };
-        void Dexie.ignoreTransaction(() => this.tombstones.put(t)).catch(() => undefined);
+        this.writeTombstone(() => this.tombstones.put(t));
       });
     };
     track('events', (o) => o.id);

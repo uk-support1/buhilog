@@ -264,7 +264,13 @@ export function Today({ repo, initialDate, onOpenCalendar }: { repo: Repo; initi
   );
 
   // ---- 服薬（記録のみ。分析・提案には使わない） ----
-  const setMed = (id: string, v: string) => edit((f) => ({ ...f, meds: { ...f.meds, [id]: v } }));
+  // 注意メモ（アコーディオン）。「飲んだ」を選ぶと自動で開く。自分で開け閉めもできる
+  const [openCaution, setOpenCaution] = useState<Set<string>>(new Set());
+  const setCautionOpen = (id: string, on: boolean) => setOpenCaution((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+  const setMed = (id: string, v: string) => {
+    edit((f) => ({ ...f, meds: { ...f.meds, [id]: v } }));
+    if (v === '1') setCautionOpen(id, true);
+  };
   const doseRow = (m: Medication) => {
     const cur = form.meds[m.id] ?? '';
     const opts = doseOptionsFor(m.name).map(String);
@@ -287,6 +293,12 @@ export function Today({ repo, initialDate, onOpenCalendar }: { repo: Repo; initi
           <button key={v} type="button" role="radio" aria-checked={(form.meds[m.id] ?? '') === v} className={(form.meds[m.id] ?? '') === v ? 'sel' : ''} onClick={() => setMed(m.id, v)}>{label}</button>
         ))}
       </div>
+      {m.caution && (
+        <details className="medcaution" open={openCaution.has(m.id)} onToggle={(e) => setCautionOpen(m.id, (e.currentTarget as HTMLDetailsElement).open)}>
+          <summary>⚠ 注意メモ：{m.cautionTitle ?? '注意'}</summary>
+          <p className="cautiontext">{m.caution}</p>
+        </details>
+      )}
     </div>
   );
   /** グループの「服薬」カード（困りごとに紐づく頓服は、その困りごとの欄に出すのでここには出さない） */
@@ -305,7 +317,7 @@ export function Today({ repo, initialDate, onOpenCalendar }: { repo: Repo; initi
           <button
             type="button"
             className="bulk"
-            onClick={() => edit((f) => ({ ...f, meds: { ...f.meds, ...Object.fromEntries(regular.map((m) => [m.id, m.kind === 'dose' ? String(m.baseDose) : '1'])) } }))}
+            onClick={() => { edit((f) => ({ ...f, meds: { ...f.meds, ...Object.fromEntries(regular.map((m) => [m.id, m.kind === 'dose' ? String(m.baseDose) : '1'])) } })); for (const m of regular) if (m.kind === 'taken' && m.caution) setCautionOpen(m.id, true); }}
           >
             すべて飲んだ（基本の量を入れる）
           </button>

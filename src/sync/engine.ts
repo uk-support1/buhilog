@@ -110,6 +110,7 @@ export async function syncOnce(db: BuhiLogDB, fetchFn: FetchFn = fetch): Promise
       if (!data.success) throw new SyncError('bad-data', '同期データの中身が正しくありません。');
       remote = data.data as SyncData;
     }
+    await db.flushTombstones(); // 消した直後でも、消した印が書き終わってから手元を集める（消したものが復活しないように）
     const local = await collectLocal(db);
     const { merged, diff, localChanged } = mergeData(local, remote);
     if (localChanged || diff.tombstones.length) { await applyDiff(db, diff); pulled = pulled || localChanged; }

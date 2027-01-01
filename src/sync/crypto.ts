@@ -9,7 +9,8 @@ export class SyncCryptoError extends Error {
 
 export interface Envelope { v: 1; iter: number; salt: string; iv: string; gz: boolean; data: string }
 
-const ITER = 200_000;
+/** 鍵を作る反復回数（大きいほど、あてずっぽうに強い）。試験では小さくして速くする */
+export const kdf = { iterations: 200_000 };
 type Bytes = Uint8Array<ArrayBuffer>;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -33,9 +34,9 @@ export async function encryptText(plain: string, pass: string): Promise<Envelope
   let bytes = enc.encode(plain) as Bytes;
   let gz = false;
   if (canGzip) { try { bytes = await pipe(bytes, new CompressionStream('gzip')); gz = true; } catch { gz = false; bytes = enc.encode(plain) as Bytes; } }
-  const key = await keyFrom(pass, salt, ITER);
+  const key = await keyFrom(pass, salt, kdf.iterations);
   const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
-  return { v: 1, iter: ITER, salt: b64(salt), iv: b64(iv), gz, data: b64(cipher) };
+  return { v: 1, iter: kdf.iterations, salt: b64(salt), iv: b64(iv), gz, data: b64(cipher) };
 }
 
 export async function decryptText(env: Envelope, pass: string): Promise<string> {
