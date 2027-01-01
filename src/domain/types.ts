@@ -116,6 +116,9 @@ export const MedicationSchema = z.object({
   group: z.string().trim().max(MAX_NAME).optional(),
   section: z.string().trim().max(MAX_NAME).optional(),
   linkedProblemId: z.string().min(1).max(64).optional(),
+  /** 自分用の注意メモ（見出しと本文）。「飲んだ」を選ぶと開くアコーディオンに出す */
+  cautionTitle: z.string().max(100).optional(),
+  caution: z.string().max(2000).optional(),
   order: z.number().int(),
   archivedAt: ts.optional(),
   createdAt: ts,
@@ -195,7 +198,7 @@ export const AppSettingsSchema = z.object({
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 export const DEFAULT_SETTINGS: AppSettings = {
   schemaVersion: SCHEMA_VERSION,
   onboardingCompleted: false,

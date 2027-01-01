@@ -86,6 +86,7 @@ export function ensureMedications(
       id: newId(), name: d.name, kind: d.kind, group: d.group, order: meds.reduce((x, y) => Math.max(x, y.order), -1) + 1,
       createdAt: now, updatedAt: now, ...(d.kind === 'dose' ? { unit: 'mg', baseDose: d.baseDose } : {}),
       ...(d.section ? { section: d.section } : {}), ...(linked ? { linkedProblemId: linked.id } : {}),
+      ...(d.name === 'コンサータ' ? { cautionTitle: CONCERTA_CAUTION.title, caution: CONCERTA_CAUTION.text } : {}),
     };
     meds.push(m);
     changed = true;
@@ -136,6 +137,31 @@ export function applyBaseDoseChanges(medications: Medication[], now: number): { 
     if (m.kind !== 'dose') return m;
     if (m.name === 'デエビゴ' && m.baseDose == null) { changed = true; return { ...m, baseDose: DAEVIGO_BASE, updatedAt: now }; }
     if (m.name === 'セルトラリン' && m.baseDose === 50) { changed = true; return { ...m, baseDose: 25, updatedAt: now }; }
+    return m;
+  });
+  return { medications: changed ? meds : medications, changed };
+}
+
+/**
+ * コンサータの注意メモ（本人が決めた、自分用のきまり）。「飲んだ」を選ぶと開くアコーディオンに出す。
+ * 記録の画面に出すメモで、アプリが薬の飲み方を判断・提案するものではない。
+ */
+export const CONCERTA_CAUTION = {
+  title: '睡眠が悪い日は、絶対に飲まない',
+  text: [
+    '睡眠が悪い日は、コンサータを飲まない。',
+    '睡眠の状態によって、効果も副作用も、良い方にも悪い方にも変わる。',
+    '・睡眠が悪い日：副作用が強くなり、効果も低い。',
+    '・睡眠が良い日：効果が高く、副作用も少ない。',
+    '副作用の例：頭痛、食いしばり、イライラ。',
+  ].join('\n'),
+} as const;
+
+/** コンサータに、注意メモを付ける（何度実行しても同じ結果。すでに自分で書いた注意メモは上書きしない） */
+export function applyCautions(medications: Medication[], now: number): { medications: Medication[]; changed: boolean } {
+  let changed = false;
+  const meds = medications.map((m) => {
+    if (m.name === 'コンサータ' && !m.caution) { changed = true; return { ...m, cautionTitle: CONCERTA_CAUTION.title, caution: CONCERTA_CAUTION.text, updatedAt: now }; }
     return m;
   });
   return { medications: changed ? meds : medications, changed };

@@ -1,7 +1,7 @@
 import { BuhiLogDB } from '../src/db/db';
 import { createRepo } from '../src/db/repo';
 import { canonical, emptySyncData, mergeData, tombKey, type SyncData, type Tombstone } from '../src/domain/sync';
-import { decryptText, encryptText, SyncCryptoError } from '../src/sync/crypto';
+import { decryptText, encryptText, kdf, SyncCryptoError } from '../src/sync/crypto';
 import { collectLocal, getSyncConfig, pingServer, saveSyncConfig, SyncError, syncOnce } from '../src/sync/engine';
 import { fakeSyncServer } from './helpers/fakeSyncServer';
 import type { CalendarEvent, DailyEntry, Todo } from '../src/domain/types';
@@ -11,6 +11,7 @@ const todo = (id: string, text: string, updatedAt: number): Todo => ({ id, list:
 const entry = (id: string, localDate: string, updatedAt: number, extra: Partial<DailyEntry> = {}): DailyEntry => ({ id, localDate, problemRatings: {}, problemNotes: {}, approachStatuses: {}, createdAt: 1, updatedAt, ...extra });
 const tomb = (table: Tombstone['table'], id: string, deletedAt: number): Tombstone => ({ key: tombKey(table, id), table, id, deletedAt });
 const data = (p: Partial<SyncData>): SyncData => ({ ...emptySyncData(), ...p });
+kdf.iterations = 1000; // 試験を速くするため（本番は20万回）
 const NOW = 1_800_000_000_000;
 const B = NOW - 1_000_000; // 消した印が「古すぎ」にならない、最近の時刻
 
@@ -114,7 +115,7 @@ describe('2台の端末の同期（syncOnce）', () => {
     expect(await b.repo.listTodos()).toHaveLength(1);
     await a.repo.deleteTodo(t.id);
     await a.repo.deleteEvents([e.id]);
-    await new Promise((r) => setTimeout(r, 30)); // 消した印の書き込み（フックの後処理）を待つ
+    await a.db.flushTombstones(); // 消した印の書き込みを待つ
     await a.sync(); await b.sync();
     expect(await b.repo.listTodos()).toHaveLength(0);
     expect(await b.repo.listEvents()).toHaveLength(0);
@@ -123,7 +124,7 @@ describe('2台の端末の同期（syncOnce）', () => {
     // 「元に戻す」
     const gone = [{ ...e }];
     await a.repo.restoreEvents(gone);
-    await new Promise((r) => setTimeout(r, 30));
+    await a.db.flushTombstones();
     await a.sync(); await b.sync();
     expect((await b.repo.listEvents()).map((x) => x.title)).toEqual(['会議']);
   });

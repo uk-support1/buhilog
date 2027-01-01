@@ -6,7 +6,7 @@ import { convertDayFactors, ensureMorningMotivation, ensureMotivationActions } f
 import { boostActionsOf } from '../domain/boost';
 import { applyV9 } from '../domain/v9';
 import { ensureMorningTinnitus } from '../domain/tinnitus';
-import { applyBaseDoseChanges, ensureDaevigo, ensureMedications } from '../domain/medications';
+import { applyBaseDoseChanges, applyCautions, ensureDaevigo, ensureMedications } from '../domain/medications';
 import { ensureVitalitySigns } from '../domain/signs';
 import {
   AppSettingsSchema, ApproachSchema, DailyEntrySchema, EventSchema, MedicationSchema, ProblemSchema, SCHEMA_VERSION, TodoSchema,
@@ -107,6 +107,11 @@ function normalizeOlder(json: unknown): void {
   if (j.settings && (j.settings.schemaVersion ?? 0) < 15) {
     const h = j as { medications?: Medication[] };
     if (h.medications) h.medications = applyBaseDoseChanges(h.medications, Date.now()).medications;
+  }
+  // v17: コンサータの注意メモ
+  if (j.settings && (j.settings.schemaVersion ?? 0) < 17) {
+    const h = j as { medications?: Medication[] };
+    if (h.medications) h.medications = applyCautions(h.medications, Date.now()).medications;
   }
   if (j.settings) j.settings.schemaVersion = SCHEMA_VERSION;
 }
